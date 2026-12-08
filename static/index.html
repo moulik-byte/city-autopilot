@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DELHI GRID OPS — Autonomous City Maintenance</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- SLIM COMMAND BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="live-indicator" aria-hidden="true"></span>
+        <span class="brand-name">DELHI GRID OPS</span>
+        <span class="brand-coords">28.6139° N, 77.2090° E</span>
+        <span class="pill-offline">OFFLINE LOCAL</span>
+        <span class="pill-tick" id="tick-badge">T+0</span>
+      </div>
+
+      <div class="metrics-bar">
+        <div class="metric-item">
+          <span class="metric-label">Power Grid</span>
+          <div class="metric-val-row">
+            <span class="metric-val val-power" id="kpi-power">100%</span>
+            <canvas id="spark-power" width="56" height="18"></canvas>
+          </div>
+        </div>
+        <div class="metric-divider"></div>
+        <div class="metric-item">
+          <span class="metric-label">Water Mains</span>
+          <div class="metric-val-row">
+            <span class="metric-val val-water" id="kpi-water">100%</span>
+            <canvas id="spark-water" width="56" height="18"></canvas>
+          </div>
+        </div>
+        <div class="metric-divider"></div>
+        <div class="metric-item">
+          <span class="metric-label">Active</span>
+          <span class="metric-val val-alert" id="kpi-active">0</span>
+        </div>
+        <div class="metric-divider"></div>
+        <div class="metric-item">
+          <span class="metric-label">Dispatched</span>
+          <span class="metric-val" id="kpi-fleet">0/6</span>
+        </div>
+        <div class="metric-divider"></div>
+        <div class="metric-item">
+          <span class="metric-label">Resolved</span>
+          <span class="metric-val val-ok" id="kpi-resolved">0</span>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button id="btn-autopilot" class="btn-auto active" title="Toggle Autonomous AI Dispatch">
+          <span class="auto-dot"></span>
+          <span id="autopilot-label">Autopilot ON</span>
+        </button>
+        <div class="segmented" role="group" aria-label="Simulation speed">
+          <button class="seg-btn active" data-speed="1">1x</button>
+          <button class="seg-btn" data-speed="2">2x</button>
+          <button class="seg-btn" data-speed="4">4x</button>
+        </div>
+        <button id="btn-pause" class="btn-subtle">Pause</button>
+        <button id="btn-history" class="btn-subtle">Black-Box DB</button>
+        <button id="btn-reset" class="btn-subtle">Reset</button>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-grid">
+      <!-- LEFT: PRIORITY TRIAGE & FLEET -->
+      <aside class="sidebar-left">
+        <section class="card triage-card">
+          <div class="card-head">
+            <div>
+              <h2>Emergency Triage</h2>
+              <p class="card-sub">Ranked by AI life-safety &amp; grid impact</p>
+            </div>
+            <span class="badge-count" id="queue-count">0</span>
+          </div>
+          <div class="triage-list" id="triage-list">
+            <div class="empty-msg">All Delhi feeders &amp; water mains nominal.</div>
+          </div>
+          <div class="resolved-bar" id="resolved-strip"></div>
+        </section>
+
+        <section class="card fleet-card">
+          <div class="card-head compact">
+            <h2>Maintenance Fleet</h2>
+            <span class="card-sub" id="fleet-sub">6 units</span>
+          </div>
+          <div class="fleet-list" id="fleet-grid"></div>
+        </section>
+      </aside>
+
+      <!-- CENTER: DELHI CARTOGRAPHIC MAP -->
+      <section class="map-stage">
+        <div class="map-viewport">
+          <canvas id="city-canvas" width="1200" height="780"></canvas>
+
+          <!-- Floating Top-Left Title -->
+          <div class="map-overlay-tl">
+            <span class="map-tag">NCT DELHI INFRASTRUCTURE TELEMETRY</span>
+            <span class="map-subtag">Yamuna Basin • Central Ridge • Lutyens • South &amp; East Delhi</span>
+          </div>
+
+          <!-- Floating Top-Right Layer Controls -->
+          <div class="map-layers">
+            <label class="layer-pill"><input type="checkbox" id="layer-power" checked /><span class="swatch sw-power"></span>Power</label>
+            <label class="layer-pill"><input type="checkbox" id="layer-water" checked /><span class="swatch sw-water"></span>Water</label>
+            <label class="layer-pill"><input type="checkbox" id="layer-sensors" checked /><span class="swatch sw-sensor"></span>Sensors</label>
+            <label class="layer-pill"><input type="checkbox" id="layer-routes" checked /><span class="swatch sw-route"></span>Routes</label>
+          </div>
+
+          <!-- Floating Bottom-Left Legend -->
+          <div class="map-legend">
+            <span><i class="lg-dot lg-power"></i> Power Feeder</span>
+            <span><i class="lg-dot lg-water"></i> DJB Water Main</span>
+            <span><i class="lg-dot lg-fault"></i> Fault</span>
+            <span><i class="lg-dot lg-quarantine"></i> Quarantined</span>
+            <span><i class="lg-dot lg-truck"></i> Repair Unit</span>
+          </div>
+        </div>
+
+        <!-- Inspector & Simulation Controls -->
+        <div class="bottom-bar">
+          <div class="inspector" id="inspector-bar">
+            <span class="insp-kicker">INSPECTOR</span>
+            <span class="insp-text" id="inspector-text">Select any Delhi road line, landmark, or truck on the map.</span>
+          </div>
+
+          <div class="action-strip">
+            <div class="action-group">
+              <span class="group-label">Simulate Faults</span>
+              <button id="btn-inject-power" class="btn-action">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                Power Line Break
+              </button>
+              <button id="btn-inject-water" class="btn-action">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                Water Pipe Leak
+              </button>
+              <button id="btn-storm" class="btn-action btn-warn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><path d="M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9"/><polyline points="13 11 9 17 15 17 11 23"/></svg>
+                Monsoon Surge (3x)
+              </button>
+              <label class="ambient-chk">
+                <input type="checkbox" id="chk-ambient" checked />
+                Auto faults
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: SMART AI WATCHDOG & DECISION LOG -->
+      <aside class="sidebar-right">
+        <section class="card watchdog-card">
+          <div class="card-head">
+            <div>
+              <h2>Smart AI Watchdog</h2>
+              <p class="card-sub">Sensor sanity, stall failover &amp; loop guard</p>
+            </div>
+            <span class="wd-pill wd-armed" id="wd-status">ARMED</span>
+          </div>
+
+          <div class="wd-stats">
+            <div class="wd-stat">
+              <span class="wd-k">Health</span>
+              <span class="wd-v val-ok" id="wd-health">100%</span>
+            </div>
+            <div class="wd-stat">
+              <span class="wd-k">Latency</span>
+              <span class="wd-v" id="wd-latency">0.0 ms</span>
+            </div>
+            <div class="wd-stat">
+              <span class="wd-k">Glitches Blocked</span>
+              <span class="wd-v" id="wd-glitches">0</span>
+            </div>
+            <div class="wd-stat">
+              <span class="wd-k">Failovers</span>
+              <span class="wd-v" id="wd-failovers">0</span>
+            </div>
+            <div class="wd-stat">
+              <span class="wd-k">AI Recoveries</span>
+              <span class="wd-v" id="wd-recoveries">0</span>
+            </div>
+            <div class="wd-stat">
+              <span class="wd-k">Checks</span>
+              <span class="wd-v" id="wd-checks">0</span>
+            </div>
+          </div>
+
+          <div class="wd-alerts" id="wd-alerts"></div>
+
+          <div class="wd-tests">
+            <span class="group-label">Watchdog Fault Drills</span>
+            <div class="wd-test-row">
+              <button id="btn-chaos-glitch" class="btn-mini">Sensor Glitch</button>
+              <button id="btn-chaos-stall" class="btn-mini">Truck Stall</button>
+              <button id="btn-chaos-freeze" class="btn-mini">Freeze AI</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card log-card">
+          <div class="card-head compact">
+            <h2>Autopilot Event Stream</h2>
+            <span class="card-sub">Local SQLite logged</span>
+          </div>
+          <div class="log-feed" id="log-feed"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- BLACK-BOX DB MODAL -->
+  <div class="modal-backdrop hidden" id="history-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3>Offline SQLite Black-Box Recorder</h3>
+          <p class="card-sub" id="db-path-label">Local persistent audit log</p>
+        </div>
+        <button id="btn-close-modal" class="btn-subtle">Close</button>
+      </div>
+      <div class="modal-body" id="history-body">Loading...</div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
